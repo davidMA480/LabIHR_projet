@@ -121,32 +121,33 @@ def reconnaitre(hands_landmarks: Sequence[Sequence[Any]],
                 image_width: int,
                 image_height: int,
                 devoir1_cfg: dict[str, Any],
-                projet_cfg: dict[str, Any]) -> Geste | None:
-    """
-    --------------------------------------------------------------------------
-    Purpose:
-        Reconnaitre le geste d'une trame et en faire une consigne.
-
-        L'ordre d'evaluation EST la regle de securite : la paume ouverte est
-        cherchee en premier, sur TOUTES les mains, avant tout autre geste. Un
-        arret d'urgence que l'on ne verifie qu'en dernier n'en est pas un.
-
-    Inputs:
-        hands_landmarks (Sequence): une entree de 21 points par main detectee
-        image_width (int): largeur de l'image, pixels
-        image_height (int): hauteur de l'image, pixels
-        devoir1_cfg (dict): section devoir1, pour la decision "pouce leve"
-        projet_cfg (dict): section projet, pour les gains et les seuils
-
-    Outputs:
-        geste (Geste | None): geste reconnu, None si aucun
-    --------------------------------------------------------------------------
-    """
+                projet_cfg: dict[str, Any],
+                min_vector_norm: float | None = None) -> Geste | None:
     if not hands_landmarks:
         return None
 
-    # Indice : l'ordre d'evaluation EST la regle de securite : paume ouverte sur toutes les mains d'abord, puis avance a deux mains, puis rotation par inclinaison
-    # Tests : test_paume_ouverte_declenche_larret_durgence, test_paume_ouverte_en_deuxieme_main_declenche_quand_meme_larret, test_deux_mains_ni_ouvertes_donnent_lavance, test_inclinaison_forte_donne_une_rotation_non_nulle_et_saturee
-    raise NotImplementedError(
-        "fonction 'reconnaitre' a implementer (voir l'enonce et les tests cites)"
-    )
+    verdicts = [analyse_hand(main, image_width, image_height, devoir1_cfg)
+                for main in hands_landmarks]
+
+    echelle_min = float(devoir1_cfg["min_hand_scale_px"])
+    doigts_ouverte = int(projet_cfg["gesture_open_hand_fingers"])
+    if any(v.hand_scale_px >= echelle_min and v.folded_fingers == doigts_ouverte
+           for v in verdicts):
+        return Geste("arret_urgence", Twist(0.0, 0.0), urgence=True,
+                     detail="paume ouverte")
+
+    if len(hands_landmarks) >= int(projet_cfg["gesture_go_hands"]):
+        return Geste("avance", Twist(float(projet_cfg["linear_speed"]), 0.0))
+
+    if not verdicts[0].is_up:
+        return None
+
+    seuil = float(devoir1_cfg["min_vector_norm"]) if min_vector_norm is None else min_vector_norm
+    angle = inclinaison_main(hands_landmarks[0], image_width, image_height, seuil)
+    if angle is None or abs(angle) < ZONE_MORTE_DEG:
+        return Geste("pouce_leve_neutre", Twist(0.0, 0.0))
+
+    vmax = float(projet_cfg["vitesse_angulaire_max"])
+    rotation = math.radians(angle) * float(projet_cfg["angular_gain"])
+    rotation = max(-vmax, min(vmax, rotation))
+    return Geste("pouce_leve_rotation", Twist(0.0, rotation), detail=f"{angle:.0f} deg")
