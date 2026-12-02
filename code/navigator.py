@@ -85,59 +85,41 @@ def calculer_consigne(pose: Pose,
         consigne (Consigne): vitesses saturees et justification
     --------------------------------------------------------------------------
     """
-    # Indice : arrivee d'abord, puis tourner sans avancer hors tolerance de cap, sinon avancer et corriger le cap
-    # Tests : test_cible_droit_devant_et_loin_donne_la_phase_approche, test_cible_derriere_la_tortue_impose_une_rotation_avant_toute_avance, test_erreur_de_cap_extreme_ne_depasse_jamais_vitesse_angulaire_max
-    def calculer_consigne(pose: Pose,
-                          cible: tuple[float, float],
-                          settings: dict[str, Any]) -> Consigne:
-        """
-        --------------------------------------------------------------------------
-        Purpose:
-            Calculer la consigne de vitesse qui rapproche la tortue de la cible.
+    # Extraction des paramètres de configuration
+    heading_tolerance_rad = float(settings["heading_tolerance_rad"])
+    goal_tolerance = float(settings["goal_tolerance"])
+    angular_gain = float(settings["angular_gain"])
+    linear_speed = float(settings["linear_speed"])
+    vitesse_angulaire_max = float(settings["vitesse_angulaire_max"])
+    vitesse_lineaire_max = float(settings["vitesse_lineaire_max"])
 
-            La loi est un proportionnel sur le cap, avec une avance conditionnee au
-            cap : tant que la tortue ne regarde pas assez pres de sa cible, elle
-            tourne sans avancer. Sans cette condition, une tortue mal orientee decrit
-            une spirale autour de sa cible au lieu d'y aller. Le rendu Projet2
-            appliquait deja cette idee, avec un seuil code en dur de pi/18 ; ici elle
-            vient de `heading_tolerance_rad`.
+    # Calcul de l'erreur de cap et de la distance restante
+    erreur_cap_rad = heading_error(pose.theta, (pose.x, pose.y), cible)
+    distance_restante = distance((pose.x, pose.y), cible)
 
-        Inputs:
-            pose (Pose): pose courante de la tortue, unites turtlesim
-            cible (tuple): (x, y) visee, unites turtlesim
-            settings (dict): section projet de la configuration
+    # Vérification de l'arrivée à la cible
+    arrivee = distance_restante < goal_tolerance
 
-        Outputs:
-            consigne (Consigne): vitesses saturees et justification
-        --------------------------------------------------------------------------
-        """
-        # Indice : arrivee d'abord, puis tourner sans avancer hors tolerance de cap, sinon avancer et corriger le cap
-        # Tests : test_cible_droit_devant_et_loin_donne_la_phase_approche, test_cible_derriere_la_tortue_impose_une_rotation_avant_toute_avance, test_erreur_de_cap_extreme_ne_depasse_jamais_vitesse_angulaire_max
+    if arrivee:
+        twist = Twist(0.0, 0.0)
+        phase = "arrivee"
+    elif abs(erreur_cap_rad) > heading_tolerance_rad:
+        v_ang = _saturer(erreur_cap_rad * angular_gain, vitesse_angulaire_max)
+        twist = Twist(0.0, v_ang)
+        phase = "orientation"
+    else:
+        v_lin = min(linear_speed, vitesse_lineaire_max)
+        v_ang = _saturer(erreur_cap_rad * angular_gain, vitesse_angulaire_max)
+        twist = Twist(v_lin, v_ang)
+        phase = "approche"
 
-        # Extraction des paramètres de configuration
-        heading_tolerance_rad = float(settings["heading_tolerance_rad"])
-        max_speed_linear = float(settings["max_speed_linear"])
-        max_speed_angular = float(settings["max_speed_angular"])
-
-        # Calcul de l'erreur de cap et de la distance restante
-        erreur_cap_rad = heading_error(pose, cible)
-        distance_restante = distance(pose, cible)
-
-        # Vérification de l'arrivée à la cible
-        arrivee = distance_restante < heading_tolerance_rad
-
-        # Calcul de la consigne
-        if arrivee:
-            twist = Twist(linear=0.0, angular=0.0)
-            phase = "Arrivée"
-        elif abs(erreur_cap_rad) > heading_tolerance_rad:
-            twist = Twist(linear=0.0, angular=_saturer(erreur_cap_rad / heading_tolerance_rad * max_speed_angular, max_speed_angular))
-            phase = "Rotation"
-        else:
-            twist = Twist(linear=_saturer(distance_restante / heading_tolerance_rad * max_speed_linear, max_speed_linear), angular=_saturer(erreur_cap_rad / heading_tolerance_rad * max_speed_angular, max_speed_angular))
-            phase = "Avance et Rotation"
-
-        return Consigne(twist=twist, erreur_cap_rad=erreur_cap_rad, distance_restante=distance_restante, arrivee=arrivee, phase=phase)
+    return Consigne(
+        twist=twist,
+        erreur_cap_rad=erreur_cap_rad,
+        distance_restante=distance_restante,
+        arrivee=arrivee,
+        phase=phase,
+    )
 
 
 class LisseurCible:
