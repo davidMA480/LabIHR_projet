@@ -75,7 +75,7 @@ def _main_pouce_incline(angle_deg: float, rayon: float = 0.25) -> list[tuple[flo
 def test_paume_ouverte_declenche_larret_durgence(devoir1_cfg, projet_cfg):
     """0 doigt replie -> arret d'urgence, urgence=True, twist nul."""
     geste = gesture_commands.reconnaitre(
-        [fm.main_ouverte()], IMG_W, IMG_H, devoir1_cfg, projet_cfg
+        [fm.main_ouverte()], IMG_W, IMG_H, devoir1_cfg, projet_cfg, min_vector_norm=0.25
     )
     assert geste is not None
     assert geste.urgence is True

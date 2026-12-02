@@ -2,13 +2,13 @@
 
 ## plan1.md
 
-- [ ] `Arbiter.arbitrer` dans `code/arbiter.py`
-- [ ] tests - suite passing (exit 0)
+- [x] `Arbiter.arbitrer` dans `code/arbiter.py`
+- [x] tests - suite passing (exit 0)
 
 ## plan2.md
 
-- [ ] `reconnaitre` dans `code/gesture_commands.py`
-- [ ] tests - suite passing (exit 0)
+- [x] `reconnaitre` dans `code/gesture_commands.py`
+- [x] tests - suite passing (exit 0)
 
 ## plan3.md
 
