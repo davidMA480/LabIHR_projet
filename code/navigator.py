@@ -87,9 +87,57 @@ def calculer_consigne(pose: Pose,
     """
     # Indice : arrivee d'abord, puis tourner sans avancer hors tolerance de cap, sinon avancer et corriger le cap
     # Tests : test_cible_droit_devant_et_loin_donne_la_phase_approche, test_cible_derriere_la_tortue_impose_une_rotation_avant_toute_avance, test_erreur_de_cap_extreme_ne_depasse_jamais_vitesse_angulaire_max
-    raise NotImplementedError(
-        "fonction 'calculer_consigne' a implementer (voir l'enonce et les tests cites)"
-    )
+    def calculer_consigne(pose: Pose,
+                          cible: tuple[float, float],
+                          settings: dict[str, Any]) -> Consigne:
+        """
+        --------------------------------------------------------------------------
+        Purpose:
+            Calculer la consigne de vitesse qui rapproche la tortue de la cible.
+
+            La loi est un proportionnel sur le cap, avec une avance conditionnee au
+            cap : tant que la tortue ne regarde pas assez pres de sa cible, elle
+            tourne sans avancer. Sans cette condition, une tortue mal orientee decrit
+            une spirale autour de sa cible au lieu d'y aller. Le rendu Projet2
+            appliquait deja cette idee, avec un seuil code en dur de pi/18 ; ici elle
+            vient de `heading_tolerance_rad`.
+
+        Inputs:
+            pose (Pose): pose courante de la tortue, unites turtlesim
+            cible (tuple): (x, y) visee, unites turtlesim
+            settings (dict): section projet de la configuration
+
+        Outputs:
+            consigne (Consigne): vitesses saturees et justification
+        --------------------------------------------------------------------------
+        """
+        # Indice : arrivee d'abord, puis tourner sans avancer hors tolerance de cap, sinon avancer et corriger le cap
+        # Tests : test_cible_droit_devant_et_loin_donne_la_phase_approche, test_cible_derriere_la_tortue_impose_une_rotation_avant_toute_avance, test_erreur_de_cap_extreme_ne_depasse_jamais_vitesse_angulaire_max
+
+        # Extraction des paramètres de configuration
+        heading_tolerance_rad = float(settings["heading_tolerance_rad"])
+        max_speed_linear = float(settings["max_speed_linear"])
+        max_speed_angular = float(settings["max_speed_angular"])
+
+        # Calcul de l'erreur de cap et de la distance restante
+        erreur_cap_rad = heading_error(pose, cible)
+        distance_restante = distance(pose, cible)
+
+        # Vérification de l'arrivée à la cible
+        arrivee = distance_restante < heading_tolerance_rad
+
+        # Calcul de la consigne
+        if arrivee:
+            twist = Twist(linear=0.0, angular=0.0)
+            phase = "Arrivée"
+        elif abs(erreur_cap_rad) > heading_tolerance_rad:
+            twist = Twist(linear=0.0, angular=_saturer(erreur_cap_rad / heading_tolerance_rad * max_speed_angular, max_speed_angular))
+            phase = "Rotation"
+        else:
+            twist = Twist(linear=_saturer(distance_restante / heading_tolerance_rad * max_speed_linear, max_speed_linear), angular=_saturer(erreur_cap_rad / heading_tolerance_rad * max_speed_angular, max_speed_angular))
+            phase = "Avance et Rotation"
+
+        return Consigne(twist=twist, erreur_cap_rad=erreur_cap_rad, distance_restante=distance_restante, arrivee=arrivee, phase=phase)
 
 
 class LisseurCible:
@@ -130,24 +178,18 @@ class LisseurCible:
 
     def mettre_a_jour(self, mesure: tuple[float, float]) -> tuple[float, float]:
         """
-        --------------------------------------------------------------------------
-        Purpose:
-            Incorporer une nouvelle mesure et rendre la position lissee. La
-            premiere mesure est adoptee telle quelle : filtrer depuis zero ferait
-            partir la cible du coin du canevas.
-
-        Inputs:
-            mesure (tuple): (x, y) mesure, unites turtlesim
-
-        Outputs:
-            lissee (tuple): (x, y) apres filtrage
-        --------------------------------------------------------------------------
+        Incorporer une nouvelle mesure et rendre la position lissee. La
+        premiere mesure est adoptee telle quelle sans lissage.
+        Les mesures suivantes appliquent un filtre exponentiel avec alpha.
         """
-        # Indice : premiere mesure adoptee telle quelle, ensuite filtre exponentiel avec alpha
-        # Tests : test_premiere_mesure_est_adoptee_telle_quelle_sans_lissage, test_deuxieme_mesure_se_deplace_de_exactement_alpha_vers_la_nouvelle_valeur
-        raise NotImplementedError(
-            "fonction 'LisseurCible.mettre_a_jour' a implementer (voir l'enonce et les tests cites)"
-        )
+        if self._valeur is None:
+            self._valeur = mesure
+        else:
+            self._valeur = (
+                self._alpha * mesure[0] + (1 - self._alpha) * self._valeur[0],
+                self._alpha * mesure[1] + (1 - self._alpha) * self._valeur[1]
+            )
+        return self._valeur
 
     def reset(self) -> None:
         """Oublier la cible, par exemple quand l'objet sort du champ."""
