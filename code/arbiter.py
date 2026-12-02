@@ -175,9 +175,24 @@ class Arbitre:
         --------------------------------------------------------------------------
         """
         # Indice : ecarter les commandes perimees, puis retenir la plus prioritaire, la plus recente en cas d'egalite
-        # Tests : test_priorite_plus_haute_gagne_entre_deux_commandes_fraiches, test_urgence_bat_une_commande_normale_plus_fraiche_et_plus_prioritaire, test_commande_perimee_est_ecartee_et_la_tortue_sarrete, test_commande_du_futur_proche_reste_valide_et_nest_pas_supprimee
-        raise NotImplementedError(
-            "fonction 'Arbiter.arbitrer' a implementer (voir l'enonce et les tests cites)"
+        # Tests : test_commande_perimee_est_ecartee_et_la_tortue_sarrete, test_commande_du_futur_proche_reste_valide_et_nest_pas_supprimee
+        valides = []
+        perimees = []
+        for cmd in self._commandes.values():
+            age = max(0.0, instant - cmd.instant)
+            if age > self._peremption_de(cmd):
+                perimees.append(cmd.modalite)
+            else:
+                valides.append(cmd)
+        if not valides:
+            return Arbitrage(Twist(0.0, 0.0), "aucune", "", (), tuple(perimees))
+        retenue = max(valides, key=lambda cmd: (self._priorite_de(cmd), cmd.instant))
+        return Arbitrage(
+            retenue.twist,
+            retenue.modalite,
+            retenue.motif,
+            tuple(cmd.modalite for cmd in valides),
+            tuple(perimees),
         )
 
 
