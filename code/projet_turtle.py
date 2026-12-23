@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import threading
 import time
@@ -94,6 +95,30 @@ class FilVocal(threading.Thread):
         """Demander l'arret du fil. Il se termine apres l'ecoute en cours."""
         self._stop.set()
 
+    def _deposer(self, linear: float, angular: float, motif: str) -> None:
+        """Deposer une commande vocale horodatee dans l'arbitre."""
+        self._arbitre.soumettre(Commande(
+            modalite="voix",
+            twist=Twist(linear, angular),
+            instant=time.monotonic(),
+            motif=motif,
+        ))
+
+    def _executer_etape(self, etape) -> None:
+        """Republier une etape pendant le temps qu'il faut pour la realiser."""
+        if etape.linear and etape.distance_m > 0:
+            duree = etape.distance_m / abs(etape.linear)
+        elif etape.angular and etape.angle_deg > 0:
+            duree = math.radians(etape.angle_deg) / abs(etape.angular)
+        else:
+            duree = etape.duree_s
+        self.commandes_emises.append(etape.nom)
+        fin = time.monotonic() + duree
+        while time.monotonic() < fin and not self._stop.is_set():
+            self._deposer(etape.linear, etape.angular,
+                          f"commande vocale « {etape.nom} »")
+            self._stop.wait(0.1)
+
     def run(self) -> None:  # pragma: no cover - teste par ses parties, pas en fil
         try:
             from llm_interpreter import LlmInterpreter
@@ -113,22 +138,18 @@ class FilVocal(threading.Thread):
                 if etat is Etat.ECOUTE:
                     machine.entendu(entree.ecouter("Commande ?"))
                 elif etat in (Etat.CONFIRMATION_COMMANDE, Etat.CONFIRMATION_ACTION):
-                    machine.repondu(entree.ecouter("oui ou non ?"))
+                    question = machine.historique[-1][2] or "oui ou non ?"
+                    machine.repondu(entree.ecouter(question))
                 elif etat is Etat.INTERPRETATION:
                     resultat = interprete.interpreter(machine.commande)
                     if resultat.ok:
-                        machine.interprete(resultat.action)
+                        machine.interprete(resultat.plan)
                     else:
                         machine.echec_interpretation(resultat.erreur)
                 elif etat is Etat.EXECUTION:
-                    action = machine.action
-                    self._arbitre.soumettre(Commande(
-                        modalite="voix",
-                        twist=Twist(action.linear, action.angular),
-                        instant=time.monotonic(),
-                        motif=f"commande vocale « {action.nom} »",
-                    ))
-                    self.commandes_emises.append(action.nom)
+                    for etape in machine.plan.etapes:
+                        self._executer_etape(etape)
+                    self._deposer(0.0, 0.0, "fin de la commande vocale")
                     machine.execute()
             entree.close()
         except Exception as exc:
